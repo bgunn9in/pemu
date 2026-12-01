@@ -15,21 +15,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: verify
-            lto: "OFF"
+          - name: svp-baseline
             benchmark: "ON"
-            core: "OFF"
-          - name: performance
-            lto: "OFF"
+            svp: ""
+          - name: svp-o2
+            benchmark: "ON"
+            svp: "-O2"
+          - name: svp-os
+            benchmark: "ON"
+            svp: "-Os"
+          - name: state-fix
             benchmark: "OFF"
-            core: "OFF"
-          - name: performance-lto
-            lto: "ON"
-            benchmark: "OFF"
-            core: "OFF"
+            svp: ""
     env:
       VITASDK: /usr/local/vitasdk
-      PGEN_SOURCE_SHA: 61978a1c0c1056283baa7d2cc786a116c7d0afa4
+      PGEN_SOURCE_SHA: 37412988b9b5b55bb0a6074f67833654b3158976
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,10 +56,19 @@ jobs:
           vdpm libvita2d freetype bzip2 libpng libconfig zlib sdl2 curl openssl tinyxml2 libarchive minizip zstd xz
 
       - name: Build pGEN
+        env:
+          SVP_FLAG: ${{ matrix.svp }}
         run: |
+          cat > "$RUNNER_TEMP/svp-tuning.cmake" <<'CMAKE'
+          if (NOT "$ENV{SVP_FLAG}" STREQUAL "")
+              set_property(SOURCE "${CMAKE_SOURCE_DIR}/external/cores/Genesis-Plus-GX/core/cart_hw/svp/ssp16.c"
+                           APPEND PROPERTY COMPILE_OPTIONS "$ENV{SVP_FLAG}")
+          endif ()
+          CMAKE
           cmake -S . -B build-vita -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF -DCMAKE_BUILD_TYPE=Release \
-            -DOPTION_PGEN_BENCHMARK=${{ matrix.benchmark }} -DOPTION_PGEN_CORE_PROFILE=${{ matrix.core }} \
-            -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=${{ matrix.lto }}
+            -DOPTION_PGEN_BENCHMARK=${{ matrix.benchmark }} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            "-DCMAKE_PROJECT_pgen_INCLUDE=$RUNNER_TEMP/svp-tuning.cmake"
+          python3 -c 'import json,shlex; commands=json.load(open("build-vita/compile_commands.json")); print([arg for entry in commands if entry["file"].endswith("/ssp16.c") for arg in shlex.split(entry["command"]) if arg.startswith("-O")])'
           cmake --build build-vita --target pgen.vpk --parallel 4
           cp build-vita/src/cores/pgen/pgen.vpk pGEN-7.2-${{ matrix.name }}.vpk
 
