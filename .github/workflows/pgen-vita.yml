@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITASDK: /usr/local/vitasdk
-      PGEN_SOURCE_SHA: 6bfa7afff222e6a34e0ea4d183da0bb635e0e630
+      PGEN_SOURCE_SHA: bafb3f1fca047901f18d10a9b2bec9906e0ea690
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,12 +39,12 @@ jobs:
 
       - name: Build pGEN
         run: |
-          cmake -S . -B build-vita -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-vita --target pgen.vpk --parallel 2
-          cp build-vita/src/cores/pgen/pgen.vpk pGEN-7.2-scanline.vpk
+          cmake -S . -B build-vita -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF -DOPTION_PGEN_BENCHMARK=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-vita --target pgen.vpk --parallel 4
+          cp build-vita/src/cores/pgen/pgen.vpk pGEN-7.2-benchmark.vpk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pGEN-7.2-scanline
-          path: pGEN-7.2-scanline.vpk
+          name: pGEN-7.2-benchmark
+          path: pGEN-7.2-benchmark.vpk
           if-no-files-found: error
