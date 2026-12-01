@@ -19,10 +19,6 @@ jobs:
             lto: "OFF"
             benchmark: "ON"
             core: "OFF"
-          - name: core-profile
-            lto: "OFF"
-            benchmark: "ON"
-            core: "ON"
           - name: performance
             lto: "OFF"
             benchmark: "OFF"
@@ -33,7 +29,7 @@ jobs:
             core: "OFF"
     env:
       VITASDK: /usr/local/vitasdk
-      PGEN_SOURCE_SHA: ae610a8eacbdf7fe8a99fa0b6a354c818f43200e
+      PGEN_SOURCE_SHA: 61978a1c0c1056283baa7d2cc786a116c7d0afa4
     steps:
       - uses: actions/checkout@v4
         with:
