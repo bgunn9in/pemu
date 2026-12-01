@@ -11,16 +11,9 @@ permissions:
 jobs:
   pgen-vita:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: svp-pointer
-            benchmark: "ON"
-            svp: ""
     env:
       VITASDK: /usr/local/vitasdk
-      PGEN_SOURCE_SHA: 37412988b9b5b55bb0a6074f67833654b3158976
+      PGEN_SOURCE_SHA: 543b8419fd93ce370937aa57b12ae57ae6d3aa21
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,110 +40,13 @@ jobs:
           vdpm libvita2d freetype bzip2 libpng libconfig zlib sdl2 curl openssl tinyxml2 libarchive minizip zstd xz
 
       - name: Build pGEN
-        env:
-          SVP_FLAG: ${{ matrix.svp }}
         run: |
-          python3 - <<'PY'
-          import pathlib, subprocess, tempfile
-          file = pathlib.Path("external/cores/Genesis-Plus-GX/core/cart_hw/svp/ssp16.c")
-          text = file.read_text()
-          start = text.index("#define ptr1_read(op)")
-          end = text.index("static u32 ptr2_read(int op)", start)
-          reference = text[start:end]
-          candidate = """static u32 ptr1_read(int op)
-          {
-            unsigned index = ((op >> 6) & 4) | (op & 3);
-            unsigned bank = (index & 4) << 6;
-            unsigned mode = (op >> 2) & 3;
-            if ((index & 3) == 3)
-              return ssp->mem.RAM[bank + mode];
-
-            unsigned address = ssp->ptr.r[index];
-            unsigned result = ssp->mem.RAM[bank + address];
-            if (mode)
-            {
-              unsigned width = rST & 7;
-              unsigned mask = (mode == 1 || !width) ? 255 : (1u << width) - 1;
-              unsigned step = mode == 2 ? 255 : 1;
-              ssp->ptr.r[index] = (address & ~mask) | ((address + step) & mask);
-            }
-            return result;
-          }
-
-          static void ptr1_write(int op, u32 d)
-          {
-            unsigned index = ((op >> 6) & 4) | (op & 3);
-            unsigned bank = (index & 4) << 6;
-            unsigned mode = (op >> 2) & 3;
-            if ((index & 3) == 3)
-            {
-              ssp->mem.RAM[bank + mode] = d;
-              return;
-            }
-            unsigned address = ssp->ptr.r[index];
-            ssp->mem.RAM[bank + address] = d;
-            if (mode) ssp->ptr.r[index] = address + (mode == 2 ? 255 : 1);
-          }
-
-          """
-          fixture = """
-          #include <assert.h>
-          #include <stddef.h>
-          #include <string.h>
-          #include "ssp16.h"
-          typedef unsigned u32;
-          static ssp1601_t *ssp;
-          #define rST ssp->gr[SSP_ST].byte.h
-          """
-          tests = """
-          int main(void) {
-            ssp1601_t seed = {0}, original, trial;
-            for (unsigned i = 0; i < 512; ++i) seed.mem.RAM[i] = i * 127 + 23;
-            for (int bank = 0; bank < 2; ++bank)
-              for (int mode = 0; mode < 4; ++mode)
-                for (int reg = 0; reg < 4; ++reg)
-                  for (int address = 0; address < 256; ++address)
-                    for (int width = 0; width < 8; ++width) {
-                      int op = (bank << 8) | (mode << 2) | reg;
-                      seed.ptr.r[bank * 4 + reg] = address;
-                      seed.gr[SSP_ST].byte.h = width;
-                      original = trial = seed;
-                      ssp = &original;
-                      unsigned want = original_ptr1_read(op);
-                      ssp = &trial;
-                      assert(ptr1_read(op) == want);
-                      assert(memcmp(&original, &trial, sizeof trial) == 0);
-                      ssp = &original;
-                      original_ptr1_write(op, 0x9abcd);
-                      ssp = &trial;
-                      ptr1_write(op, 0x9abcd);
-                      assert(memcmp(&original, &trial, sizeof trial) == 0);
-                    }
-          }
-          """
-          with tempfile.TemporaryDirectory() as work:
-              test = pathlib.Path(work) / "svp-test.c"
-              test.write_text(fixture + reference.replace("ptr1_", "original_ptr1_") + candidate + tests)
-              binary = pathlib.Path(work) / "svp-test"
-              subprocess.run(["cc", "-DLSB_FIRST", "-I", str(file.parent), str(test), "-o", str(binary)], check=True)
-              subprocess.run([str(binary)], check=True)
-          file.write_text(text[:start] + candidate + text[end:])
-          PY
-          cat > "$RUNNER_TEMP/svp-tuning.cmake" <<'CMAKE'
-          if (NOT "$ENV{SVP_FLAG}" STREQUAL "")
-              set_property(SOURCE "${CMAKE_SOURCE_DIR}/external/cores/Genesis-Plus-GX/core/cart_hw/svp/ssp16.c"
-                           APPEND PROPERTY COMPILE_OPTIONS "$ENV{SVP_FLAG}")
-          endif ()
-          CMAKE
-          cmake -S . -B build-vita -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF -DCMAKE_BUILD_TYPE=Release \
-            -DOPTION_PGEN_BENCHMARK=${{ matrix.benchmark }} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-            "-DCMAKE_PROJECT_pgen_INCLUDE=$RUNNER_TEMP/svp-tuning.cmake"
-          python3 -c 'import json,shlex; commands=json.load(open("build-vita/compile_commands.json")); print([arg for entry in commands if entry["file"].endswith("/ssp16.c") for arg in shlex.split(entry["command"]) if arg.startswith("-O")])'
+          cmake -S . -B build-vita -DPLATFORM_VITA=ON -DOPTION_MPV_PLAYER=OFF -DCMAKE_BUILD_TYPE=Release
           cmake --build build-vita --target pgen.vpk --parallel 4
-          cp build-vita/src/cores/pgen/pgen.vpk pGEN-7.2-${{ matrix.name }}.vpk
+          cp build-vita/src/cores/pgen/pgen.vpk pGEN-7.2-savestates.vpk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pGEN-7.2-${{ matrix.name }}
-          path: pGEN-7.2-${{ matrix.name }}.vpk
+          name: pGEN-7.2-savestates
+          path: pGEN-7.2-savestates.vpk
           if-no-files-found: error
