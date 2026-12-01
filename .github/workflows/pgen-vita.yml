@@ -13,14 +13,19 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITASDK: /usr/local/vitasdk
+      PGEN_SOURCE_SHA: afc5cfda738994edcdb54f174623e1bd9d6c24db
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.PGEN_SOURCE_SHA }}
           submodules: recursive
           persist-credentials: false
 
       - name: Check turbo timing
-        run: g++ -std=c++17 -fsyntax-only src/cores/pgen/tests/turbo_test.cpp
+        run: |
+          git log -1 --format='%H %s'
+          test "$(git rev-parse HEAD)" = "$PGEN_SOURCE_SHA"
+          g++ -std=c++17 -fsyntax-only src/cores/pgen/tests/turbo_test.cpp
 
       - name: Install VitaSDK
         run: |
